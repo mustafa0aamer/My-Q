@@ -1,12 +1,9 @@
 name: Deploy My-Q to GitHub Pages
 
-# Note: GitHub Pages requires either a Public repository or GitHub Pro.
-# Trigger manually from the Actions tab after enabling Settings -> Pages -> GitHub Actions,
-# or uncomment the `push` trigger below once GitHub Pages is enabled.
 on:
+  push:
+    branches: ['main']
   workflow_dispatch:
-  # push:
-  #   branches: ['main']
 
 permissions:
   contents: read
