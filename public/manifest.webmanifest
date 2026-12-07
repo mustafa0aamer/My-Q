@@ -1,0 +1,19 @@
+{
+  "name": "My-Q · OR Personal Queue",
+  "short_name": "My-Q",
+  "description": "Operations Research & Data Structure personal idea and task scheduler (Stack, Queue, ATC, MST, WSPT).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f9f8f5",
+  "theme_color": "#188f73",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
