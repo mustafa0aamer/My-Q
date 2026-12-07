@@ -10,7 +10,7 @@ import type {
 
 export const DEFAULT_WEIGHT = 1
 export const DEFAULT_EFFORT_HOURS = 1.0
-export const MIN_EFFORT_HOURS = 0.1
+export const MIN_EFFORT_HOURS = 0.01
 
 export const DEFAULT_ATC_URGENCY_GAIN = 5
 export const DEFAULT_ATC_LOOKAHEAD_K = 3

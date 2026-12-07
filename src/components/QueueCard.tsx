@@ -161,8 +161,9 @@ export const QueueCard: React.FC<QueueCardProps> = ({
             <label className="field-label">{t.fieldEffort}</label>
             <input
               type="number"
-              step="0.25"
-              min="0.1"
+              inputMode="decimal"
+              step="any"
+              min="0.01"
               dir="ltr"
               className="text-control"
               value={editEffort}
