@@ -1,5 +1,14 @@
 import React, { useState } from 'react'
-import { Check, Clock, Folder, Pencil, X } from 'lucide-react'
+import {
+  Check,
+  Clock,
+  Folder,
+  Pause,
+  Pencil,
+  Play,
+  Timer,
+  X,
+} from 'lucide-react'
 import type {
   ImportanceLevel,
   ScheduledItem,
@@ -12,6 +21,7 @@ import { detectParagraphDirection, type TextDir } from '../utils/bidiCore'
 import {
   formatDeadlineShort,
   formatEffortHours,
+  formatFocusedDuration,
   formatSlackBadge,
 } from '../utils/formatters'
 import { DateTimePicker } from './DateTimePicker'
@@ -23,6 +33,11 @@ interface QueueCardProps {
   lang: Language
   uiDir: TextDir
   existingTracks: string[]
+  pomodoroEnabled: boolean
+  isTimerActiveForCard: boolean
+  isTimerRunning: boolean
+  liveFocusedSeconds: number
+  onToggleTimer: (id: string) => void
   onPop: (id: string) => void
   onDrop: (id: string) => void
   onUpdate: (id: string, patch: UpdateItemInput) => void
@@ -39,6 +54,11 @@ export const QueueCard: React.FC<QueueCardProps> = ({
   lang,
   uiDir,
   existingTracks,
+  pomodoroEnabled,
+  isTimerActiveForCard,
+  isTimerRunning,
+  liveFocusedSeconds,
+  onToggleTimer,
   onPop,
   onDrop,
   onUpdate,
@@ -326,9 +346,41 @@ export const QueueCard: React.FC<QueueCardProps> = ({
           <span className="ltr-num">
             p={formatEffortHours(metrics.effectiveEffortHours, 'en')}
           </span>
+          {pomodoroEnabled && liveFocusedSeconds > 0 && (
+            <span className="meta-badge" style={{ gap: 4 }}>
+              <Timer size={12} />
+              <span>{formatFocusedDuration(liveFocusedSeconds, lang)}</span>
+            </span>
+          )}
         </div>
 
         <div className="card-actions">
+          {pomodoroEnabled && (
+            <button
+              id={`timer-item-${item.id}`}
+              type="button"
+              className={`btn btn-icon-only ${
+                isTimerActiveForCard && isTimerRunning
+                  ? 'btn-timer-active'
+                  : 'btn-ghost'
+              }`}
+              title={
+                isTimerActiveForCard
+                  ? isTimerRunning
+                    ? t.pomoPauseBtnTitle
+                    : t.pomoResumeBtnTitle
+                  : t.pomoStartBtnTitle
+              }
+              onClick={() => onToggleTimer(item.id)}
+            >
+              {isTimerActiveForCard && isTimerRunning ? (
+                <Pause size={15} />
+              ) : (
+                <Play size={15} />
+              )}
+            </button>
+          )}
+
           <button
             id={`edit-item-${item.id}`}
             type="button"

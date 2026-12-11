@@ -48,3 +48,23 @@ export function datetimeLocalToTimestamp(value: string): number | null {
   const parsed = new Date(value).getTime()
   return Number.isFinite(parsed) ? parsed : null
 }
+
+export function formatFocusedDuration(
+  totalSeconds: number,
+  lang: Language,
+): string {
+  const sec = Math.max(0, Math.round(totalSeconds))
+  if (sec < 60) {
+    return lang === 'ar' ? `${sec} ث` : `${sec}s`
+  }
+  const totalMins = Math.floor(sec / 60)
+  if (totalMins < 60) {
+    return lang === 'ar' ? `${totalMins} د` : `${totalMins}m`
+  }
+  const hrs = Math.floor(totalMins / 60)
+  const remMins = totalMins % 60
+  if (lang === 'ar') {
+    return remMins > 0 ? `${hrs}س ${remMins}د` : `${hrs}س`
+  }
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`
+}

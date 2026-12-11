@@ -1,16 +1,17 @@
 import React, { useMemo, useState } from 'react'
-import { Folder, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { Folder, RotateCcw, Search, Timer, Trash2, X } from 'lucide-react'
 import type { QueueItem } from '../core/types'
 import type { Language, TranslationDict } from '../i18n/translations'
 import { BidiText } from '../utils/bidi'
 import { detectParagraphDirection, type TextDir } from '../utils/bidiCore'
-import { formatDeadlineShort } from '../utils/formatters'
+import { formatDeadlineShort, formatFocusedDuration } from '../utils/formatters'
 
 interface ArchiveViewProps {
   items: readonly QueueItem[]
   t: TranslationDict
   lang: Language
   uiDir: TextDir
+  pomodoroEnabled: boolean
   onRestore: (id: string) => void
   onDeleteForever: (id: string) => void
 }
@@ -22,6 +23,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   t,
   lang,
   uiDir,
+  pomodoroEnabled,
   onRestore,
   onDeleteForever,
 }) => {
@@ -100,7 +102,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       {archived.length === 0 ? (
         <div className="empty-box">
           <h3>{t.emptyArchiveTitle}</h3>
-          <p>{t.emptyArchiveBody}</p>
+          <p style={{ marginBlockEnd: 0 }}>{t.emptyArchiveBody}</p>
         </div>
       ) : (
         <div className="queue-stream">
@@ -158,6 +160,14 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   )}
                   {item.effortHours !== null && (
                     <span className="ltr-num">p={item.effortHours}h</span>
+                  )}
+                  {pomodoroEnabled && item.focusedSeconds > 0 && (
+                    <span className="meta-badge" style={{ gap: 4 }}>
+                      <Timer size={12} />
+                      <span>
+                        {formatFocusedDuration(item.focusedSeconds, lang)}
+                      </span>
+                    </span>
                   )}
                 </div>
 

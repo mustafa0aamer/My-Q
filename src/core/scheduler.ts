@@ -77,6 +77,8 @@ export function createQueueItem(
     createdAt: nowMs,
     updatedAt: nowMs,
     resolvedAt: null,
+    focusedSeconds: 0,
+    pomodoroSessions: 0,
   }
 }
 

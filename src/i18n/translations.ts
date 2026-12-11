@@ -125,6 +125,31 @@ export const TRANSLATIONS = {
     importSuccessMsg: 'تم استيراد العناصر بنجاح',
     importErrorMsg: 'ملف JSON غير صالح',
     loadDemoBtn: 'إضافة أمثلة توضيحية للتجربة',
+
+    // Settings & Modular Features (Pomodoro)
+    settingsBtnTitle: 'الإعدادات والميزات الإضافية',
+    settingsModalTitle: 'الإعدادات والميزات الاختيارية',
+    settingsModalDesc:
+      'فعّل فقط الميزات التي تحتاجها؛ عند إغلاق أي ميزة تختفي من الواجهة تماماً مع حفظ كل بياناتها وإعداداتها بأمان.',
+    pomoFeatureName: 'البومودورو',
+    pomoFeatureDesc:
+      'تايمر تركيز وبومودورو مدمج في بطاقة كل مهمة مع تسجيل تلقائي لعدد الدقائق التي اشتغلتها.',
+    pomoFocusDurationLabel: 'مدة جلسة التركيز (بالدقائق)',
+    pomoBreakDurationLabel: 'مدة البريك / الاستراحة (0 = بدون بريك)',
+    pomoNoBreakChip: 'بدون بريك',
+    pomoLoopLabel: 'تكرار تلقائي (Loop)',
+    pomoLoopDesc: 'تبديل مستمر بين جلسة التركيز والبريك حتى توقفه بنفسك',
+    pomoSoundLabel: 'صوت التنبيه عند انتهاء الجلسة والبريك',
+    pomoTestSoundBtn: 'تجربة الصوت',
+    pomoStartBtnTitle: 'بدء تايمر البومودورو على هذه المهمة',
+    pomoPauseBtnTitle: 'إيقاف مؤقت',
+    pomoResumeBtnTitle: 'استئناف',
+    pomoSkipBtnTitle: 'تخطي المرحلة الحالية',
+    pomoStopBtnTitle: 'إيقاف وحفظ الوقت المسجل',
+    pomoPhaseFocus: 'جلسة تركيز',
+    pomoPhaseBreak: 'وقت البريك',
+    pomoLoopBadge: 'لوب تلقائي',
+    pomoWorkedPrefix: 'عمل:',
   },
 
   en: {
@@ -251,6 +276,31 @@ export const TRANSLATIONS = {
     importSuccessMsg: 'Items imported successfully',
     importErrorMsg: 'Invalid JSON backup file',
     loadDemoBtn: 'Load Sample OR Items',
+
+    // Settings & Modular Features (Pomodoro)
+    settingsBtnTitle: 'Settings & Modular Features',
+    settingsModalTitle: 'Settings & Optional Features',
+    settingsModalDesc:
+      'Toggle features on or off anytime. Turning a feature off hides it completely from the UI while preserving all its saved history and settings.',
+    pomoFeatureName: 'Pomodoro',
+    pomoFeatureDesc:
+      'Built-in task timer & Pomodoro cycles with automatic per-task work time logging.',
+    pomoFocusDurationLabel: 'Focus Session Duration (minutes)',
+    pomoBreakDurationLabel: 'Break Duration (0 = pure timer, no break)',
+    pomoNoBreakChip: 'No Break',
+    pomoLoopLabel: 'Auto-Loop Cycles',
+    pomoLoopDesc: 'Continuously alternate Focus and Break until stopped manually',
+    pomoSoundLabel: 'Alert chime when Focus or Break finishes',
+    pomoTestSoundBtn: 'Test Chime',
+    pomoStartBtnTitle: 'Start Pomodoro / Timer on this task',
+    pomoPauseBtnTitle: 'Pause',
+    pomoResumeBtnTitle: 'Resume',
+    pomoSkipBtnTitle: 'Skip current phase',
+    pomoStopBtnTitle: 'Stop & save worked time',
+    pomoPhaseFocus: 'Focus Session',
+    pomoPhaseBreak: 'Break Time',
+    pomoLoopBadge: 'Auto-Loop',
+    pomoWorkedPrefix: 'Worked:',
   },
 } as const
 

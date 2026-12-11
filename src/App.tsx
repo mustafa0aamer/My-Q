@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import {
   BookOpen,
@@ -6,15 +6,30 @@ import {
   Languages,
   Moon,
   Search,
+  Settings,
   Sun,
   X,
 } from 'lucide-react'
 import { ArchiveView } from './components/ArchiveView'
 import { ModesGuideModal } from './components/ModesGuideModal'
+import { PomodoroBar } from './components/PomodoroBar'
 import { QueueCard } from './components/QueueCard'
 import { QuickPushBar } from './components/QuickPushBar'
+import { SettingsModal } from './components/SettingsModal'
 import { SyncBackupModal } from './components/SyncBackupModal'
 import { MODES_DOCUMENTATION } from './core/modesMeta'
+import {
+  advancePomodoro,
+  formatCountdownClock,
+  loadPersistedActiveTimer,
+  pausePomodoro,
+  resumePomodoro,
+  savePersistedActiveTimer,
+  skipPomodoroPhase,
+  startPomodoroForItem,
+  type ActivePomodoroState,
+  type PomodoroAdvanceResult,
+} from './core/pomodoro'
 import {
   applyItemUpdate,
   createQueueItem,
@@ -32,6 +47,13 @@ import {
 import { TRANSLATIONS, type Language } from './i18n/translations'
 import { getFirebaseServices, subscribeToAuthState } from './services/firebase'
 import {
+  loadAppSettings,
+  sanitizePomodoroSettings,
+  saveAppSettings,
+  type AppSettings,
+  type PomodoroSettings,
+} from './services/settings'
+import {
   batchUpsertCloudItems,
   deleteCloudItem,
   loadLocalItems,
@@ -41,10 +63,16 @@ import {
 } from './services/storage'
 import { BidiText } from './utils/bidi'
 import { detectParagraphDirection, type TextDir } from './utils/bidiCore'
+import {
+  playBreakCompleteSound,
+  playFocusCompleteSound,
+  unlockNotificationAudio,
+} from './utils/sound'
 
 const PREF_LANG_KEY = 'myq_pref_lang_v1'
 const PREF_THEME_KEY = 'myq_pref_theme_v1'
 const PREF_MODE_KEY = 'myq_pref_mode_v1'
+const DEFAULT_DOC_TITLE = 'My-Q · Operations Research Personal Queue'
 
 type ActiveTab = 'queue' | 'archive'
 type ThemeMode = 'light' | 'dark'
@@ -68,11 +96,17 @@ export function App() {
     return saved && SCHEDULING_MODES.includes(saved) ? saved : 'atc'
   })
 
+  const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings())
+  const [activeTimer, setActiveTimer] = useState<ActivePomodoroState | null>(
+    () => loadPersistedActiveTimer(),
+  )
+
   const [tab, setTab] = useState<ActiveTab>('queue')
   const [trackFilter, setTrackFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [guideOpen, setGuideOpen] = useState(false)
   const [syncModalOpen, setSyncModalOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [localItems, setLocalItems] = useState<QueueItem[]>(() =>
@@ -84,6 +118,20 @@ export function App() {
 
   const t = TRANSLATIONS[lang]
   const uiDir: TextDir = lang === 'ar' ? 'rtl' : 'ltr'
+  const items = user ? cloudItems : localItems
+
+  // Mutable refs for race-free 1-second timer ticks
+  const itemsRef = useRef<QueueItem[]>(items)
+  const userRef = useRef<User | null>(user)
+  const settingsRef = useRef<AppSettings>(settings)
+  const timerRef = useRef<ActivePomodoroState | null>(activeTimer)
+
+  useEffect(() => {
+    itemsRef.current = items
+    userRef.current = user
+    settingsRef.current = settings
+    timerRef.current = activeTimer
+  }, [items, user, settings, activeTimer])
 
   // Sync document attributes (lang, dir, data-theme)
   useEffect(() => {
@@ -108,7 +156,7 @@ export function App() {
     localStorage.setItem(PREF_MODE_KEY, mode)
   }, [mode])
 
-  // Refresh time every 60s so Slack & ATC indices stay live
+  // Refresh scheduling clock every 60s so Slack & ATC indices stay live
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
     return () => window.clearInterval(timer)
@@ -134,22 +182,189 @@ export function App() {
     return unsub
   }, [user])
 
-  const items = user ? cloudItems : localItems
+  const persistMutation = useCallback(
+    (
+      mutatedItem: QueueItem,
+      updater: (prev: QueueItem[]) => QueueItem[],
+    ) => {
+      const currentUser = userRef.current
+      if (currentUser) {
+        setCloudItems(updater)
+        void upsertCloudItem(currentUser.uid, mutatedItem)
+      } else {
+        setLocalItems((prev) => {
+          const next = updater(prev)
+          saveLocalItems(next)
+          return next
+        })
+      }
+    },
+    [],
+  )
 
-  const persistMutation = (
-    mutatedItem: QueueItem,
-    updater: (prev: QueueItem[]) => QueueItem[],
-  ) => {
-    if (user) {
-      setCloudItems(updater)
-      void upsertCloudItem(user.uid, mutatedItem)
-    } else {
-      setLocalItems((prev) => {
-        const next = updater(prev)
-        saveLocalItems(next)
-        return next
-      })
+  const commitTimerAdvanceResult = useCallback(
+    (itemId: string, result: PomodoroAdvanceResult) => {
+      timerRef.current = result.nextState
+      setActiveTimer(result.nextState)
+      savePersistedActiveTimer(result.nextState)
+
+      if (result.focusSecToFlush > 0 || result.sessionsToFlush > 0) {
+        const target = itemsRef.current.find((i) => i.id === itemId)
+        if (target) {
+          const updated: QueueItem = {
+            ...target,
+            focusedSeconds:
+              (target.focusedSeconds || 0) + result.focusSecToFlush,
+            pomodoroSessions:
+              (target.pomodoroSessions || 0) + result.sessionsToFlush,
+            updatedAt: Date.now(),
+          }
+          persistMutation(updated, (prev) =>
+            prev.map((i) => (i.id === itemId ? updated : i)),
+          )
+        }
+      }
+
+      if (result.completedPhase && settingsRef.current.pomodoro.soundEnabled) {
+        if (result.completedPhase === 'focus') {
+          playFocusCompleteSound()
+        } else {
+          playBreakCompleteSound()
+        }
+      }
+    },
+    [persistMutation],
+  )
+
+  const isTickerActive = Boolean(
+    settings.pomodoro.enabled && activeTimer?.isRunning,
+  )
+
+  // 1-second wall-clock Pomodoro ticker + background tab visibility catch-up
+  useEffect(() => {
+    if (!isTickerActive) {
+      return
     }
+
+    const tick = () => {
+      const cur = timerRef.current
+      if (!cur || !cur.isRunning) return
+      const res = advancePomodoro(
+        cur,
+        settingsRef.current.pomodoro,
+        Date.now(),
+        false,
+      )
+      commitTimerAdvanceResult(cur.itemId, res)
+    }
+
+    const intervalId = window.setInterval(tick, 1000)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tick()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [isTickerActive, commitTimerAdvanceResult])
+
+  // Update browser tab title with live countdown while active
+  useEffect(() => {
+    if (!settings.pomodoro.enabled || !activeTimer) {
+      document.title = DEFAULT_DOC_TITLE
+      return
+    }
+    const prefix = activeTimer.phase === 'break' ? '☕' : '▶'
+    document.title = `${prefix} ${formatCountdownClock(
+      activeTimer.remainingSecAtSync,
+    )} · My-Q`
+  }, [
+    settings.pomodoro.enabled,
+    activeTimer?.phase,
+    activeTimer?.remainingSecAtSync,
+    activeTimer,
+  ])
+
+  const handleUpdatePomodoroSettings = (patch: Partial<PomodoroSettings>) => {
+    const nextPomodoro = sanitizePomodoroSettings({
+      ...settings.pomodoro,
+      ...patch,
+    })
+
+    // If user toggles Pomodoro feature OFF while a timer is running, pause & flush safely
+    if (settings.pomodoro.enabled && !nextPomodoro.enabled && timerRef.current) {
+      const cur = timerRef.current
+      const paused = pausePomodoro(cur, settings.pomodoro, Date.now())
+      commitTimerAdvanceResult(cur.itemId, paused)
+    }
+
+    const nextSettings: AppSettings = {
+      ...settings,
+      pomodoro: nextPomodoro,
+    }
+    settingsRef.current = nextSettings
+    setSettings(nextSettings)
+    saveAppSettings(nextSettings)
+  }
+
+  const handleToggleCardTimer = (itemId: string) => {
+    unlockNotificationAudio()
+    const now = Date.now()
+    const cur = timerRef.current
+
+    if (cur && cur.itemId === itemId) {
+      if (cur.isRunning) {
+        const paused = pausePomodoro(cur, settings.pomodoro, now)
+        commitTimerAdvanceResult(cur.itemId, paused)
+      } else {
+        const resumed = resumePomodoro(cur, now)
+        timerRef.current = resumed
+        setActiveTimer(resumed)
+        savePersistedActiveTimer(resumed)
+      }
+      return
+    }
+
+    // Flush previous task's worked seconds before switching to a different task
+    if (cur) {
+      const flushed = pausePomodoro(cur, settings.pomodoro, now)
+      commitTimerAdvanceResult(cur.itemId, flushed)
+    }
+
+    const started = startPomodoroForItem(itemId, settings.pomodoro, now)
+    timerRef.current = started
+    setActiveTimer(started)
+    savePersistedActiveTimer(started)
+  }
+
+  const handlePauseResumeBar = () => {
+    unlockNotificationAudio()
+    const cur = timerRef.current
+    if (!cur) return
+    handleToggleCardTimer(cur.itemId)
+  }
+
+  const handleSkipPhaseBar = () => {
+    unlockNotificationAudio()
+    const cur = timerRef.current
+    if (!cur) return
+    const skipped = skipPomodoroPhase(cur, settings.pomodoro, Date.now())
+    commitTimerAdvanceResult(cur.itemId, skipped)
+  }
+
+  const handleStopBar = () => {
+    const cur = timerRef.current
+    if (!cur) return
+    const flushed = advancePomodoro(cur, settings.pomodoro, Date.now(), true)
+    commitTimerAdvanceResult(cur.itemId, {
+      ...flushed,
+      nextState: null,
+      completedPhase: null,
+    })
   }
 
   const handlePush = (input: CreateItemInput) => {
@@ -168,11 +383,28 @@ export function App() {
   }
 
   const handleResolve = (id: string, status: 'completed' | 'dropped') => {
+    const ts = Date.now()
+    let extraFocusSec = 0
+    let extraSessions = 0
+
+    // If this task's timer is currently active, flush its worked seconds before Pop/Drop
+    const cur = timerRef.current
+    if (cur && cur.itemId === id) {
+      const flushed = advancePomodoro(cur, settings.pomodoro, ts, true)
+      extraFocusSec = flushed.focusSecToFlush
+      extraSessions = flushed.sessionsToFlush
+      timerRef.current = null
+      setActiveTimer(null)
+      savePersistedActiveTimer(null)
+    }
+
     const target = items.find((i) => i.id === id)
     if (!target) return
-    const ts = Date.now()
+
     const resolved: QueueItem = {
       ...target,
+      focusedSeconds: (target.focusedSeconds || 0) + extraFocusSec,
+      pomodoroSessions: (target.pomodoroSessions || 0) + extraSessions,
       status,
       updatedAt: ts,
       resolvedAt: ts,
@@ -197,6 +429,12 @@ export function App() {
   }
 
   const handleDeleteForever = (id: string) => {
+    if (timerRef.current?.itemId === id) {
+      timerRef.current = null
+      setActiveTimer(null)
+      savePersistedActiveTimer(null)
+    }
+
     if (user) {
       setCloudItems((prev) => prev.filter((i) => i.id !== id))
       void deleteCloudItem(user.uid, id)
@@ -256,6 +494,10 @@ export function App() {
   )
 
   const currentModeDoc = MODES_DOCUMENTATION[mode][lang]
+
+  const timedTask = activeTimer
+    ? items.find((i) => i.id === activeTimer.itemId)
+    : undefined
 
   return (
     <div className="app-shell">
@@ -325,6 +567,16 @@ export function App() {
           >
             {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
           </button>
+
+          <button
+            id="open-settings-modal-btn"
+            type="button"
+            className="btn btn-icon-only"
+            title={t.settingsBtnTitle}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={16} />
+          </button>
         </div>
       </header>
 
@@ -338,6 +590,26 @@ export function App() {
           activeTrackFilter={trackFilter}
           onPush={handlePush}
         />
+
+        {/* Active Pomodoro Session Bar (only visible when feature is ON and a timer is active) */}
+        {settings.pomodoro.enabled && activeTimer && timedTask && (
+          <PomodoroBar
+            timer={activeTimer}
+            task={timedTask}
+            settings={settings.pomodoro}
+            liveRemainingSec={activeTimer.remainingSecAtSync}
+            liveTotalFocusedOnTaskSec={
+              (timedTask.focusedSeconds || 0) +
+              Math.floor(activeTimer.unflushedFocusSec)
+            }
+            t={t}
+            lang={lang}
+            uiDir={uiDir}
+            onPauseResume={handlePauseResumeBar}
+            onSkipPhase={handleSkipPhaseBar}
+            onStop={handleStopBar}
+          />
+        )}
 
         {/* View Switcher (Active Queue vs Archive) */}
         <div className="view-tabs-row">
@@ -487,23 +759,39 @@ export function App() {
               </div>
             ) : (
               <div className="queue-stream">
-                {scheduled.map((entry) => (
-                  <QueueCard
-                    key={entry.item.id}
-                    scheduled={entry}
-                    mode={mode}
-                    t={t}
-                    lang={lang}
-                    uiDir={uiDir}
-                    existingTracks={distinctTracks}
-                    onPop={(id) => handleResolve(id, 'completed')}
-                    onDrop={(id) => handleResolve(id, 'dropped')}
-                    onUpdate={handleUpdate}
-                    onSelectTrack={(tr) =>
-                      setTrackFilter((prev) => (prev === tr ? 'all' : tr))
-                    }
-                  />
-                ))}
+                {scheduled.map((entry) => {
+                  const isCardTimed = activeTimer?.itemId === entry.item.id
+                  const liveFocused =
+                    (entry.item.focusedSeconds || 0) +
+                    (isCardTimed && activeTimer
+                      ? Math.floor(activeTimer.unflushedFocusSec)
+                      : 0)
+
+                  return (
+                    <QueueCard
+                      key={entry.item.id}
+                      scheduled={entry}
+                      mode={mode}
+                      t={t}
+                      lang={lang}
+                      uiDir={uiDir}
+                      existingTracks={distinctTracks}
+                      pomodoroEnabled={settings.pomodoro.enabled}
+                      isTimerActiveForCard={isCardTimed}
+                      isTimerRunning={Boolean(
+                        isCardTimed && activeTimer?.isRunning,
+                      )}
+                      liveFocusedSeconds={liveFocused}
+                      onToggleTimer={handleToggleCardTimer}
+                      onPop={(id) => handleResolve(id, 'completed')}
+                      onDrop={(id) => handleResolve(id, 'dropped')}
+                      onUpdate={handleUpdate}
+                      onSelectTrack={(tr) =>
+                        setTrackFilter((prev) => (prev === tr ? 'all' : tr))
+                      }
+                    />
+                  )
+                })}
               </div>
             )}
           </>
@@ -513,6 +801,7 @@ export function App() {
             t={t}
             lang={lang}
             uiDir={uiDir}
+            pomodoroEnabled={settings.pomodoro.enabled}
             onRestore={handleRestore}
             onDeleteForever={handleDeleteForever}
           />
@@ -542,6 +831,14 @@ export function App() {
         onImportItems={handleImportItems}
         onMigrateLocalToCloud={handleMigrateLocalToCloud}
         onFirebaseReconfigured={() => setFirebaseEpoch((n) => n + 1)}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        t={t}
+        settings={settings}
+        onUpdatePomodoro={handleUpdatePomodoroSettings}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   )

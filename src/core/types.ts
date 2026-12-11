@@ -24,6 +24,8 @@ export interface QueueItem {
   createdAt: number
   updatedAt: number
   resolvedAt: number | null
+  focusedSeconds: number
+  pomodoroSessions: number
 }
 
 export interface CreateItemInput {

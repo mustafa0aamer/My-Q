@@ -53,6 +53,18 @@ function normalizeStoredItem(raw: QueueItem): QueueItem {
       typeof raw.updatedAt === 'number' ? raw.updatedAt : raw.createdAt,
     resolvedAt:
       typeof raw.resolvedAt === 'number' ? raw.resolvedAt : null,
+    focusedSeconds:
+      typeof raw.focusedSeconds === 'number' &&
+      Number.isFinite(raw.focusedSeconds) &&
+      raw.focusedSeconds >= 0
+        ? Math.round(raw.focusedSeconds)
+        : 0,
+    pomodoroSessions:
+      typeof raw.pomodoroSessions === 'number' &&
+      Number.isFinite(raw.pomodoroSessions) &&
+      raw.pomodoroSessions >= 0
+        ? Math.round(raw.pomodoroSessions)
+        : 0,
   }
 }
 
