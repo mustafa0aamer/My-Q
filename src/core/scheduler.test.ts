@@ -221,5 +221,40 @@ describe('My-Q Core OR & Data-Structure Scheduler', () => {
     const updated = applyItemUpdate(c, { importance: 5, track: 'أفكار' }, NOW + 100)
     expect(updated.importance).toBe(5)
     expect(updated.track).toBe('أفكار')
+    expect(updated.tracks).toEqual(['أفكار'])
+  })
+
+  it('supports multiple life tracks (tags) per task with comma splitting and multi-track filtering', () => {
+    const multi = createQueueItem(
+      {
+        title: 'مشروع مشترك بين الكلية والشغل',
+        tracks: ['دراسة', 'بحث علمي، مشاريع, دراسة'],
+      },
+      NOW,
+      'multi-1',
+    )
+
+    expect(multi.tracks).toEqual(['دراسة', 'بحث علمي', 'مشاريع'])
+    expect(multi.track).toBe('دراسة')
+
+    // Appears under every track it belongs to
+    expect(
+      scheduleItems([multi], { mode: 'stack', trackFilter: 'دراسة' }).map(
+        (x) => x.item.id,
+      ),
+    ).toEqual(['multi-1'])
+    expect(
+      scheduleItems([multi], { mode: 'stack', trackFilter: 'بحث علمي' }).map(
+        (x) => x.item.id,
+      ),
+    ).toEqual(['multi-1'])
+    expect(
+      scheduleItems([multi], { mode: 'stack', trackFilter: 'مشاريع' }).map(
+        (x) => x.item.id,
+      ),
+    ).toEqual(['multi-1'])
+    expect(
+      scheduleItems([multi], { mode: 'stack', trackFilter: 'غير موجود' }),
+    ).toHaveLength(0)
   })
 })

@@ -6,6 +6,7 @@ import {
   setDoc,
   writeBatch,
 } from 'firebase/firestore'
+import { normalizeTracks } from '../core/scheduler'
 import type { ImportanceLevel, ItemStatus, QueueItem } from '../core/types'
 import { getFirebaseServices } from './firebase'
 
@@ -26,11 +27,19 @@ function isValidQueueItem(candidate: unknown): candidate is QueueItem {
 }
 
 function normalizeStoredItem(raw: QueueItem): QueueItem {
+  const tracks = normalizeTracks(
+    Array.isArray((raw as { tracks?: unknown }).tracks)
+      ? ((raw as { tracks: string[] }).tracks)
+      : null,
+    typeof raw.track === 'string' ? raw.track : null,
+  )
+
   return {
     id: raw.id,
     title: raw.title,
     notes: typeof raw.notes === 'string' ? raw.notes : '',
-    track: typeof raw.track === 'string' && raw.track.trim() ? raw.track.trim() : null,
+    track: tracks[0] ?? null,
+    tracks,
     importance:
       typeof raw.importance === 'number' &&
       raw.importance >= 1 &&

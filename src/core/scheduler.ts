@@ -25,6 +25,52 @@ export function normalizeTrack(track?: string | null): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
+export function splitTrackTokens(raw: string): string[] {
+  return raw
+    .split(/[,،]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+}
+
+export function normalizeTracks(
+  tracksInput?: readonly string[] | null,
+  legacySingleTrack?: string | null,
+): string[] {
+  const result: string[] = []
+  const seen = new Set<string>()
+
+  const pushToken = (raw: string) => {
+    for (const token of splitTrackTokens(raw)) {
+      const key = token.toLowerCase()
+      if (!seen.has(key)) {
+        seen.add(key)
+        result.push(token)
+      }
+    }
+  }
+
+  if (Array.isArray(tracksInput)) {
+    for (const entry of tracksInput) {
+      if (typeof entry === 'string') {
+        pushToken(entry)
+      }
+    }
+  }
+
+  if (result.length === 0 && typeof legacySingleTrack === 'string') {
+    pushToken(legacySingleTrack)
+  }
+
+  return result
+}
+
+export function getItemTracks(item: QueueItem): string[] {
+  if (Array.isArray(item.tracks) && item.tracks.length > 0) {
+    return item.tracks
+  }
+  return item.track ? [item.track] : []
+}
+
 export function clampImportance(
   importance?: number | null,
 ): ImportanceLevel | null {
@@ -60,11 +106,14 @@ export function createQueueItem(
     throw new Error('Item title is required')
   }
 
+  const tracks = normalizeTracks(input.tracks, input.track)
+
   return {
     id,
     title,
     notes: (input.notes ?? '').trim(),
-    track: normalizeTrack(input.track),
+    track: tracks[0] ?? null,
+    tracks,
     importance: clampImportance(input.importance),
     effortHours: sanitizeEffortHours(input.effortHours),
     deadline:
@@ -93,12 +142,19 @@ export function applyItemUpdate(
     throw new Error('Item title cannot be empty')
   }
 
+  let nextTracks = getItemTracks(item)
+  if (patch.tracks !== undefined) {
+    nextTracks = normalizeTracks(patch.tracks)
+  } else if (patch.track !== undefined) {
+    nextTracks = normalizeTracks(null, patch.track)
+  }
+
   return {
     ...item,
     title: nextTitle,
     notes: patch.notes !== undefined ? patch.notes.trim() : item.notes,
-    track:
-      patch.track !== undefined ? normalizeTrack(patch.track) : item.track,
+    track: nextTracks[0] ?? null,
+    tracks: nextTracks,
     importance:
       patch.importance !== undefined
         ? clampImportance(patch.importance)
@@ -211,17 +267,21 @@ export function scheduleItems(
   const filtered = allItems.filter((item) => {
     if (item.status !== 'active') return false
 
+    const itemTracks = getItemTracks(item)
+
     if (trackFilter === UNTRACKED_FILTER_KEY) {
-      if (item.track !== null) return false
+      if (itemTracks.length > 0) return false
     } else if (trackFilter && trackFilter !== 'all') {
-      if (item.track !== trackFilter) return false
+      if (!itemTracks.includes(trackFilter)) return false
     }
 
     if (query.length > 0) {
       const inTitle = item.title.toLowerCase().includes(query)
       const inNotes = item.notes.toLowerCase().includes(query)
-      const inTrack = item.track ? item.track.toLowerCase().includes(query) : false
-      if (!inTitle && !inNotes && !inTrack) return false
+      const inTracks = itemTracks.some((tr) =>
+        tr.toLowerCase().includes(query),
+      )
+      if (!inTitle && !inNotes && !inTracks) return false
     }
 
     return true
@@ -336,8 +396,8 @@ export function scheduleItems(
 export function extractDistinctTracks(items: readonly QueueItem[]): string[] {
   const counts = new Map<string, number>()
   for (const item of items) {
-    if (item.track) {
-      counts.set(item.track, (counts.get(item.track) ?? 0) + 1)
+    for (const tr of getItemTracks(item)) {
+      counts.set(tr, (counts.get(tr) ?? 0) + 1)
     }
   }
   return Array.from(counts.entries())

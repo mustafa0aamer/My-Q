@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import { ChevronDown, ChevronUp, Plus, RotateCcw } from 'lucide-react'
+import { normalizeTracks } from '../core/scheduler'
 import type { CreateItemInput, ImportanceLevel } from '../core/types'
 import type { Language, TranslationDict } from '../i18n/translations'
 import { detectParagraphDirection, type TextDir } from '../utils/bidiCore'
 import { formatDeadlineShort, formatEffortHours } from '../utils/formatters'
 import { DateTimePicker } from './DateTimePicker'
+import { TrackTagsInput } from './TrackTagsInput'
 
 interface QuickPushBarProps {
   t: TranslationDict
@@ -28,14 +30,16 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
 }) => {
   const [title, setTitle] = useState('')
   const [expanded, setExpanded] = useState(false)
-  const [track, setTrack] = useState('')
+  const [tracks, setTracks] = useState<string[]>([])
+  const [pendingTrack, setPendingTrack] = useState('')
   const [importance, setImportance] = useState<ImportanceLevel | null>(null)
   const [effortInput, setEffortInput] = useState('')
   const [deadlineMs, setDeadlineMs] = useState<number | null>(null)
   const [notes, setNotes] = useState('')
 
   const resetOptionalParams = () => {
-    setTrack('')
+    setTracks([])
+    setPendingTrack('')
     setImportance(null)
     setEffortInput('')
     setDeadlineMs(null)
@@ -48,18 +52,21 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
     if (!trimmed) return
 
     const parsedEffort = effortInput.trim() ? Number(effortInput) : null
-    const defaultTrack =
-      track.trim() ||
-      (activeTrackFilter &&
-      activeTrackFilter !== 'all' &&
-      activeTrackFilter !== '__untracked__'
-        ? activeTrackFilter
-        : null)
+    const explicitTracks = normalizeTracks([...tracks, pendingTrack])
+
+    const finalTracks =
+      explicitTracks.length > 0
+        ? explicitTracks
+        : activeTrackFilter &&
+            activeTrackFilter !== 'all' &&
+            activeTrackFilter !== '__untracked__'
+          ? [activeTrackFilter]
+          : []
 
     onPush({
       title: trimmed,
       notes: notes.trim(),
-      track: defaultTrack,
+      tracks: finalTracks,
       importance,
       effortHours:
         parsedEffort !== null && Number.isFinite(parsedEffort) && parsedEffort > 0
@@ -72,8 +79,10 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
     resetOptionalParams()
   }
 
+  const previewTracks = normalizeTracks([...tracks, pendingTrack])
+
   const hasAnyOptionalParam =
-    track.trim().length > 0 ||
+    previewTracks.length > 0 ||
     importance !== null ||
     effortInput.trim().length > 0 ||
     deadlineMs !== null ||
@@ -81,7 +90,6 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
 
   const titleDir = detectParagraphDirection(title, uiDir)
   const notesDir = detectParagraphDirection(notes, uiDir)
-  const trackDir = detectParagraphDirection(track, uiDir)
 
   return (
     <form
@@ -137,7 +145,11 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
               {formatDeadlineShort(deadlineMs, lang)}
             </span>
           )}
-          {track.trim() && <span className="meta-badge track">{track.trim()}</span>}
+          {previewTracks.map((tr) => (
+            <span key={tr} className="meta-badge track">
+              {tr}
+            </span>
+          ))}
           {hasAnyOptionalParam && (
             <button
               id="quick-push-reset-params-btn"
@@ -159,29 +171,16 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
             <label className="field-label" htmlFor="push-track-input">
               {t.fieldTrack}
             </label>
-            <input
+            <TrackTagsInput
               id="push-track-input"
-              type="text"
-              className="text-control"
-              dir={trackDir}
-              value={track}
-              onChange={(e) => setTrack(e.target.value)}
+              tracks={tracks}
+              pendingInput={pendingTrack}
+              onChangeTracks={setTracks}
+              onChangePendingInput={setPendingTrack}
+              existingTracks={existingTracks}
               placeholder={t.fieldTrackPlaceholder}
+              uiDir={uiDir}
             />
-            {existingTracks.length > 0 && (
-              <div className="chip-picker">
-                {existingTracks.slice(0, 6).map((tr) => (
-                  <button
-                    key={tr}
-                    type="button"
-                    className={`choice-chip ${track === tr ? 'active' : ''}`}
-                    onClick={() => setTrack(track === tr ? '' : tr)}
-                  >
-                    {tr}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="field-group">

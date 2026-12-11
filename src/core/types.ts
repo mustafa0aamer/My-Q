@@ -17,6 +17,7 @@ export interface QueueItem {
   title: string
   notes: string
   track: string | null
+  tracks: string[]
   importance: ImportanceLevel | null
   effortHours: number | null
   deadline: number | null
@@ -32,6 +33,7 @@ export interface CreateItemInput {
   title: string
   notes?: string
   track?: string | null
+  tracks?: string[]
   importance?: ImportanceLevel | null
   effortHours?: number | null
   deadline?: number | null
@@ -41,6 +43,7 @@ export interface UpdateItemInput {
   title?: string
   notes?: string
   track?: string | null
+  tracks?: string[]
   importance?: ImportanceLevel | null
   effortHours?: number | null
   deadline?: number | null

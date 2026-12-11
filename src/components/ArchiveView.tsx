@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Folder, RotateCcw, Search, Timer, Trash2, X } from 'lucide-react'
+import { getItemTracks } from '../core/scheduler'
 import type { QueueItem } from '../core/types'
 import type { Language, TranslationDict } from '../i18n/translations'
 import { BidiText } from '../utils/bidi'
@@ -39,8 +40,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         if (q) {
           const inTitle = item.title.toLowerCase().includes(q)
           const inNotes = item.notes.toLowerCase().includes(q)
-          const inTrack = item.track ? item.track.toLowerCase().includes(q) : false
-          if (!inTitle && !inNotes && !inTrack) return false
+          const inTracks = getItemTracks(item).some((tr) =>
+            tr.toLowerCase().includes(q),
+          )
+          if (!inTitle && !inNotes && !inTracks) return false
         }
         return true
       })
@@ -106,92 +109,95 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         </div>
       ) : (
         <div className="queue-stream">
-          {archived.map((item) => (
-            <article key={item.id} className="queue-card">
-              <div className="card-top-meta">
-                <div className="card-meta-start">
-                  <span
-                    className={`meta-badge ${
-                      item.status === 'dropped' ? 'warn' : ''
-                    }`}
-                  >
-                    {item.status === 'completed'
-                      ? t.statusCompleted
-                      : t.statusDropped}
-                  </span>
-                  {item.track && (
-                    <span className="meta-badge track">
-                      <Folder size={12} />
-                      <BidiText as="span" text={item.track} fallbackDir={uiDir} />
+          {archived.map((item) => {
+            const itemTracks = getItemTracks(item)
+            return (
+              <article key={item.id} className="queue-card">
+                <div className="card-top-meta">
+                  <div className="card-meta-start">
+                    <span
+                      className={`meta-badge ${
+                        item.status === 'dropped' ? 'warn' : ''
+                      }`}
+                    >
+                      {item.status === 'completed'
+                        ? t.statusCompleted
+                        : t.statusDropped}
                     </span>
-                  )}
+                    {itemTracks.map((tr) => (
+                      <span key={tr} className="meta-badge track">
+                        <Folder size={12} />
+                        <BidiText as="span" text={tr} fallbackDir={uiDir} />
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="card-meta-end">
+                    <span className="meta-badge">
+                      {formatDeadlineShort(
+                        item.resolvedAt ?? item.updatedAt,
+                        lang,
+                      )}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="card-meta-end">
-                  <span className="meta-badge">
-                    {formatDeadlineShort(
-                      item.resolvedAt ?? item.updatedAt,
-                      lang,
-                    )}
-                  </span>
-                </div>
-              </div>
-
-              <BidiText
-                as="h3"
-                className="card-title"
-                text={item.title}
-                fallbackDir={uiDir}
-              />
-
-              {item.notes && (
                 <BidiText
-                  as="div"
-                  className="card-notes"
-                  text={item.notes}
+                  as="h3"
+                  className="card-title"
+                  text={item.title}
                   fallbackDir={uiDir}
                 />
-              )}
 
-              <div className="card-bottom-row">
-                <div className="card-metrics-list">
-                  {item.importance !== null && (
-                    <span className="ltr-num">w={item.importance}</span>
-                  )}
-                  {item.effortHours !== null && (
-                    <span className="ltr-num">p={item.effortHours}h</span>
-                  )}
-                  {pomodoroEnabled && item.focusedSeconds > 0 && (
-                    <span className="meta-badge" style={{ gap: 4 }}>
-                      <Timer size={12} />
-                      <span>
-                        {formatFocusedDuration(item.focusedSeconds, lang)}
+                {item.notes && (
+                  <BidiText
+                    as="div"
+                    className="card-notes"
+                    text={item.notes}
+                    fallbackDir={uiDir}
+                  />
+                )}
+
+                <div className="card-bottom-row">
+                  <div className="card-metrics-list">
+                    {item.importance !== null && (
+                      <span className="ltr-num">w={item.importance}</span>
+                    )}
+                    {item.effortHours !== null && (
+                      <span className="ltr-num">p={item.effortHours}h</span>
+                    )}
+                    {pomodoroEnabled && item.focusedSeconds > 0 && (
+                      <span className="meta-badge" style={{ gap: 4 }}>
+                        <Timer size={12} />
+                        <span>
+                          {formatFocusedDuration(item.focusedSeconds, lang)}
+                        </span>
                       </span>
-                    </span>
-                  )}
-                </div>
+                    )}
+                  </div>
 
-                <div className="card-actions">
-                  <button
-                    type="button"
-                    className="btn btn-drop btn-icon-only"
-                    title={t.deleteForeverBtn}
-                    onClick={() => onDeleteForever(item.id)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => onRestore(item.id)}
-                  >
-                    <RotateCcw size={14} />
-                    <span>{t.restoreBtn}</span>
-                  </button>
+                  <div className="card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-drop btn-icon-only"
+                      title={t.deleteForeverBtn}
+                      onClick={() => onDeleteForever(item.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => onRestore(item.id)}
+                    >
+                      <RotateCcw size={14} />
+                      <span>{t.restoreBtn}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            )
+          })}
         </div>
       )}
     </section>

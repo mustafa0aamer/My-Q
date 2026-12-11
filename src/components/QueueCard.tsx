@@ -9,6 +9,7 @@ import {
   Timer,
   X,
 } from 'lucide-react'
+import { getItemTracks, normalizeTracks } from '../core/scheduler'
 import type {
   ImportanceLevel,
   ScheduledItem,
@@ -25,6 +26,7 @@ import {
   formatSlackBadge,
 } from '../utils/formatters'
 import { DateTimePicker } from './DateTimePicker'
+import { TrackTagsInput } from './TrackTagsInput'
 
 interface QueueCardProps {
   scheduled: ScheduledItem
@@ -66,11 +68,13 @@ export const QueueCard: React.FC<QueueCardProps> = ({
 }) => {
   const { item, rank, metrics } = scheduled
   const isHead = rank === 1
-  const [editing, setEditing] = useState(false)
+  const itemTracks = getItemTracks(item)
 
+  const [editing, setEditing] = useState(false)
   const [editTitle, setEditTitle] = useState(item.title)
   const [editNotes, setEditNotes] = useState(item.notes)
-  const [editTrack, setEditTrack] = useState(item.track ?? '')
+  const [editTracks, setEditTracks] = useState<string[]>(itemTracks)
+  const [pendingTrack, setPendingTrack] = useState('')
   const [editImportance, setEditImportance] = useState<ImportanceLevel | null>(
     item.importance,
   )
@@ -84,7 +88,8 @@ export const QueueCard: React.FC<QueueCardProps> = ({
   const openEditor = () => {
     setEditTitle(item.title)
     setEditNotes(item.notes)
-    setEditTrack(item.track ?? '')
+    setEditTracks(getItemTracks(item))
+    setPendingTrack('')
     setEditImportance(item.importance)
     setEditEffort(item.effortHours !== null ? String(item.effortHours) : '')
     setEditDeadlineMs(item.deadline)
@@ -96,10 +101,12 @@ export const QueueCard: React.FC<QueueCardProps> = ({
     if (!editTitle.trim()) return
 
     const parsedEffort = editEffort.trim() ? Number(editEffort) : null
+    const mergedTracks = normalizeTracks([...editTracks, pendingTrack])
+
     onUpdate(item.id, {
       title: editTitle.trim(),
       notes: editNotes.trim(),
-      track: editTrack.trim() || null,
+      tracks: mergedTracks,
       importance: editImportance,
       effortHours:
         parsedEffort !== null && Number.isFinite(parsedEffort) && parsedEffort > 0
@@ -144,20 +151,15 @@ export const QueueCard: React.FC<QueueCardProps> = ({
 
           <div className="field-group">
             <label className="field-label">{t.fieldTrack}</label>
-            <input
-              type="text"
-              className="text-control"
-              dir={detectParagraphDirection(editTrack, uiDir)}
-              value={editTrack}
-              onChange={(e) => setEditTrack(e.target.value)}
+            <TrackTagsInput
+              tracks={editTracks}
+              pendingInput={pendingTrack}
+              onChangeTracks={setEditTracks}
+              onChangePendingInput={setPendingTrack}
+              existingTracks={existingTracks}
               placeholder={t.fieldTrackPlaceholder}
-              list={`tracks-list-${item.id}`}
+              uiDir={uiDir}
             />
-            <datalist id={`tracks-list-${item.id}`}>
-              {existingTracks.map((tr) => (
-                <option key={tr} value={tr} />
-              ))}
-            </datalist>
           </div>
 
           <div className="field-group">
@@ -274,17 +276,18 @@ export const QueueCard: React.FC<QueueCardProps> = ({
             {isHead ? t.headBadge : `#${rank}`}
           </span>
 
-          {item.track && (
+          {itemTracks.map((tr) => (
             <button
+              key={tr}
               type="button"
               className="meta-badge track"
               style={{ border: 'none' }}
-              onClick={() => onSelectTrack(item.track as string)}
+              onClick={() => onSelectTrack(tr)}
             >
               <Folder size={12} />
-              <BidiText as="span" text={item.track} fallbackDir={uiDir} />
+              <BidiText as="span" text={tr} fallbackDir={uiDir} />
             </button>
-          )}
+          ))}
 
           {!metrics.hasExplicitParams && (
             <span className="meta-badge tail">{t.safeTailBadge}</span>
