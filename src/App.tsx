@@ -6,7 +6,6 @@ import {
   Languages,
   Moon,
   Search,
-  Sparkles,
   Sun,
   X,
 } from 'lucide-react'
@@ -34,7 +33,6 @@ import { TRANSLATIONS, type Language } from './i18n/translations'
 import { getFirebaseServices, subscribeToAuthState } from './services/firebase'
 import {
   batchUpsertCloudItems,
-  buildSampleItems,
   deleteCloudItem,
   loadLocalItems,
   saveLocalItems,
@@ -229,11 +227,6 @@ export function App() {
   const handleMigrateLocalToCloud = async () => {
     if (!user || localItems.length === 0) return
     await batchUpsertCloudItems(user.uid, localItems)
-  }
-
-  const handleLoadSamples = () => {
-    const samples = buildSampleItems(Date.now())
-    void handleImportItems(samples)
   }
 
   const activeItems = useMemo(
@@ -486,18 +479,10 @@ export function App() {
                 {activeItems.length === 0 ? (
                   <>
                     <h3>{t.emptyActiveTitle}</h3>
-                    <p>{t.emptyActiveBody}</p>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={handleLoadSamples}
-                    >
-                      <Sparkles size={15} />
-                      <span>{t.loadDemoBtn}</span>
-                    </button>
+                    <p style={{ marginBlockEnd: 0 }}>{t.emptyActiveBody}</p>
                   </>
                 ) : (
-                  <h3>{t.emptySearchTitle}</h3>
+                  <h3 style={{ marginBlockEnd: 0 }}>{t.emptySearchTitle}</h3>
                 )}
               </div>
             ) : (
