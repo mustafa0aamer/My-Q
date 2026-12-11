@@ -29,7 +29,7 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
   onPush,
 }) => {
   const [title, setTitle] = useState('')
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const [tracks, setTracks] = useState<string[]>([])
   const [pendingTrack, setPendingTrack] = useState('')
   const [importance, setImportance] = useState<ImportanceLevel | null>(null)
