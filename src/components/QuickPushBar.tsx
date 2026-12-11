@@ -3,11 +3,8 @@ import { ChevronDown, ChevronUp, Plus, RotateCcw } from 'lucide-react'
 import type { CreateItemInput, ImportanceLevel } from '../core/types'
 import type { Language, TranslationDict } from '../i18n/translations'
 import { detectParagraphDirection, type TextDir } from '../utils/bidiCore'
-import {
-  datetimeLocalToTimestamp,
-  formatEffortHours,
-  timestampToDatetimeLocal,
-} from '../utils/formatters'
+import { formatDeadlineShort, formatEffortHours } from '../utils/formatters'
+import { DateTimePicker } from './DateTimePicker'
 
 interface QuickPushBarProps {
   t: TranslationDict
@@ -34,14 +31,14 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
   const [track, setTrack] = useState('')
   const [importance, setImportance] = useState<ImportanceLevel | null>(null)
   const [effortInput, setEffortInput] = useState('')
-  const [deadlineInput, setDeadlineInput] = useState('')
+  const [deadlineMs, setDeadlineMs] = useState<number | null>(null)
   const [notes, setNotes] = useState('')
 
   const resetOptionalParams = () => {
     setTrack('')
     setImportance(null)
     setEffortInput('')
-    setDeadlineInput('')
+    setDeadlineMs(null)
     setNotes('')
   }
 
@@ -68,23 +65,18 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
         parsedEffort !== null && Number.isFinite(parsedEffort) && parsedEffort > 0
           ? parsedEffort
           : null,
-      deadline: datetimeLocalToTimestamp(deadlineInput),
+      deadline: deadlineMs,
     })
 
     setTitle('')
     resetOptionalParams()
   }
 
-  const applyDeadlineOffsetHours = (hoursFromNow: number) => {
-    const target = Date.now() + hoursFromNow * 3_600_000
-    setDeadlineInput(timestampToDatetimeLocal(target))
-  }
-
   const hasAnyOptionalParam =
     track.trim().length > 0 ||
     importance !== null ||
     effortInput.trim().length > 0 ||
-    deadlineInput.trim().length > 0 ||
+    deadlineMs !== null ||
     notes.trim().length > 0
 
   const titleDir = detectParagraphDirection(title, uiDir)
@@ -136,8 +128,13 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
             <span className="meta-badge ltr-num">w={importance}</span>
           )}
           {effortInput.trim() && Number(effortInput) > 0 && (
+            <span className="meta-badge ltr-num">
+              p={formatEffortHours(Number(effortInput), 'en')}
+            </span>
+          )}
+          {deadlineMs !== null && (
             <span className="meta-badge">
-              p={formatEffortHours(Number(effortInput), lang)}
+              {formatDeadlineShort(deadlineMs, lang)}
             </span>
           )}
           {track.trim() && <span className="meta-badge track">{track.trim()}</span>}
@@ -251,48 +248,13 @@ export const QuickPushBar: React.FC<QuickPushBarProps> = ({
           </div>
 
           <div className="field-group">
-            <label className="field-label" htmlFor="push-deadline-input">
-              {t.fieldDeadline}
-            </label>
-            <div className="chip-picker">
-              <button
-                type="button"
-                className="choice-chip ltr-num"
-                onClick={() => applyDeadlineOffsetHours(24)}
-              >
-                +24h
-              </button>
-              <button
-                type="button"
-                className="choice-chip ltr-num"
-                onClick={() => applyDeadlineOffsetHours(72)}
-              >
-                +3d
-              </button>
-              <button
-                type="button"
-                className="choice-chip ltr-num"
-                onClick={() => applyDeadlineOffsetHours(168)}
-              >
-                +7d
-              </button>
-              {deadlineInput && (
-                <button
-                  type="button"
-                  className="choice-chip"
-                  onClick={() => setDeadlineInput('')}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-            <input
-              id="push-deadline-input"
-              type="datetime-local"
-              dir="ltr"
-              className="text-control"
-              value={deadlineInput}
-              onChange={(e) => setDeadlineInput(e.target.value)}
+            <span className="field-label">{t.fieldDeadline}</span>
+            <DateTimePicker
+              id="push-deadline-picker-btn"
+              value={deadlineMs}
+              onChange={setDeadlineMs}
+              lang={lang}
+              t={t}
             />
           </div>
 

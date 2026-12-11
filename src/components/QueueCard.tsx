@@ -10,12 +10,11 @@ import type { Language, TranslationDict } from '../i18n/translations'
 import { BidiText } from '../utils/bidi'
 import { detectParagraphDirection, type TextDir } from '../utils/bidiCore'
 import {
-  datetimeLocalToTimestamp,
   formatDeadlineShort,
   formatEffortHours,
   formatSlackBadge,
-  timestampToDatetimeLocal,
 } from '../utils/formatters'
+import { DateTimePicker } from './DateTimePicker'
 
 interface QueueCardProps {
   scheduled: ScheduledItem
@@ -31,6 +30,7 @@ interface QueueCardProps {
 }
 
 const IMPORTANCE_LEVELS: readonly ImportanceLevel[] = [1, 2, 3, 4, 5] as const
+const EFFORT_PRESETS = [0.25, 0.5, 1, 2, 4, 8] as const
 
 export const QueueCard: React.FC<QueueCardProps> = ({
   scheduled,
@@ -57,8 +57,8 @@ export const QueueCard: React.FC<QueueCardProps> = ({
   const [editEffort, setEditEffort] = useState(
     item.effortHours !== null ? String(item.effortHours) : '',
   )
-  const [editDeadline, setEditDeadline] = useState(
-    timestampToDatetimeLocal(item.deadline),
+  const [editDeadlineMs, setEditDeadlineMs] = useState<number | null>(
+    item.deadline,
   )
 
   const openEditor = () => {
@@ -67,7 +67,7 @@ export const QueueCard: React.FC<QueueCardProps> = ({
     setEditTrack(item.track ?? '')
     setEditImportance(item.importance)
     setEditEffort(item.effortHours !== null ? String(item.effortHours) : '')
-    setEditDeadline(timestampToDatetimeLocal(item.deadline))
+    setEditDeadlineMs(item.deadline)
     setEditing(true)
   }
 
@@ -85,7 +85,7 @@ export const QueueCard: React.FC<QueueCardProps> = ({
         parsedEffort !== null && Number.isFinite(parsedEffort) && parsedEffort > 0
           ? parsedEffort
           : null,
-      deadline: datetimeLocalToTimestamp(editDeadline),
+      deadline: editDeadlineMs,
     })
     setEditing(false)
   }
@@ -102,7 +102,15 @@ export const QueueCard: React.FC<QueueCardProps> = ({
   if (editing) {
     return (
       <article className={`queue-card ${isHead ? 'is-head' : ''}`}>
-        <form onSubmit={handleSave} className="params-drawer" style={{ marginBlockStart: 0, paddingBlockStart: 0, borderBlockStart: 'none' }}>
+        <form
+          onSubmit={handleSave}
+          className="params-drawer"
+          style={{
+            marginBlockStart: 0,
+            paddingBlockStart: 0,
+            borderBlockStart: 'none',
+          }}
+        >
           <div className="field-group params-field-full">
             <input
               type="text"
@@ -137,7 +145,9 @@ export const QueueCard: React.FC<QueueCardProps> = ({
             <div className="chip-picker">
               <button
                 type="button"
-                className={`choice-chip ${editImportance === null ? 'active' : ''}`}
+                className={`choice-chip ${
+                  editImportance === null ? 'active' : ''
+                }`}
                 onClick={() => setEditImportance(null)}
               >
                 {t.noneDefault}
@@ -159,6 +169,22 @@ export const QueueCard: React.FC<QueueCardProps> = ({
 
           <div className="field-group">
             <label className="field-label">{t.fieldEffort}</label>
+            <div className="chip-picker">
+              {EFFORT_PRESETS.map((hrs) => (
+                <button
+                  key={hrs}
+                  type="button"
+                  className={`choice-chip ${
+                    Number(editEffort) === hrs ? 'active' : ''
+                  }`}
+                  onClick={() =>
+                    setEditEffort(Number(editEffort) === hrs ? '' : String(hrs))
+                  }
+                >
+                  {formatEffortHours(hrs, lang)}
+                </button>
+              ))}
+            </div>
             <input
               type="number"
               inputMode="decimal"
@@ -173,13 +199,12 @@ export const QueueCard: React.FC<QueueCardProps> = ({
           </div>
 
           <div className="field-group">
-            <label className="field-label">{t.fieldDeadline}</label>
-            <input
-              type="datetime-local"
-              dir="ltr"
-              className="text-control"
-              value={editDeadline}
-              onChange={(e) => setEditDeadline(e.target.value)}
+            <span className="field-label">{t.fieldDeadline}</span>
+            <DateTimePicker
+              value={editDeadlineMs}
+              onChange={setEditDeadlineMs}
+              lang={lang}
+              t={t}
             />
           </div>
 
@@ -196,7 +221,11 @@ export const QueueCard: React.FC<QueueCardProps> = ({
 
           <div
             className="params-field-full"
-            style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: '0.45rem',
+            }}
           >
             <button
               type="button"
