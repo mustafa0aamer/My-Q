@@ -1,8 +1,11 @@
 import React, { useState } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   Clock,
   Folder,
+  GripVertical,
   Pause,
   Pencil,
   Play,
@@ -28,8 +31,12 @@ import {
 import { DateTimePicker } from './DateTimePicker'
 import { TrackTagsInput } from './TrackTagsInput'
 
+export type DropIndicatorPosition = 'above' | 'below' | null
+
 interface QueueCardProps {
   scheduled: ScheduledItem
+  index: number
+  totalItems: number
   mode: SchedulingMode
   t: TranslationDict
   lang: Language
@@ -39,6 +46,11 @@ interface QueueCardProps {
   isTimerActiveForCard: boolean
   isTimerRunning: boolean
   liveFocusedSeconds: number
+  isDragging?: boolean
+  dragOffsetY?: number
+  dropIndicator?: DropIndicatorPosition
+  onStartPointerDrag?: (index: number, clientY: number) => void
+  onNudgeManual?: (fromIndex: number, toIndex: number) => void
   onToggleTimer: (id: string) => void
   onPop: (id: string) => void
   onDrop: (id: string) => void
@@ -51,6 +63,8 @@ const EFFORT_PRESETS = [0.25, 0.5, 1, 2, 4, 8] as const
 
 export const QueueCard: React.FC<QueueCardProps> = ({
   scheduled,
+  index,
+  totalItems,
   mode,
   t,
   lang,
@@ -60,6 +74,11 @@ export const QueueCard: React.FC<QueueCardProps> = ({
   isTimerActiveForCard,
   isTimerRunning,
   liveFocusedSeconds,
+  isDragging = false,
+  dragOffsetY = 0,
+  dropIndicator = null,
+  onStartPointerDrag,
+  onNudgeManual,
   onToggleTimer,
   onPop,
   onDrop,
@@ -68,6 +87,7 @@ export const QueueCard: React.FC<QueueCardProps> = ({
 }) => {
   const { item, rank, metrics } = scheduled
   const isHead = rank === 1
+  const isManual = mode === 'manual'
   const itemTracks = getItemTracks(item)
 
   const [editing, setEditing] = useState(false)
@@ -128,7 +148,10 @@ export const QueueCard: React.FC<QueueCardProps> = ({
 
   if (editing) {
     return (
-      <article className={`queue-card ${isHead ? 'is-head' : ''}`}>
+      <article
+        data-queue-index={index}
+        className={`queue-card ${isHead ? 'is-head' : ''}`}
+      >
         <form
           onSubmit={handleSave}
           className="params-drawer"
@@ -265,13 +288,79 @@ export const QueueCard: React.FC<QueueCardProps> = ({
     )
   }
 
+  const cardClasses = [
+    'queue-card',
+    isHead ? 'is-head' : '',
+    isDragging ? 'is-dragging' : '',
+    dropIndicator === 'above' ? 'drop-above' : '',
+    dropIndicator === 'below' ? 'drop-below' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
     <article
       id={`queue-item-${item.id}`}
-      className={`queue-card ${isHead ? 'is-head' : ''}`}
+      data-queue-index={index}
+      className={cardClasses}
+      style={
+        isDragging
+          ? { transform: `translateY(${dragOffsetY}px) scale(1.01)` }
+          : undefined
+      }
+      onPointerDown={(e) => {
+        if (!isManual || !onStartPointerDrag || e.pointerType !== 'mouse') return
+        if (e.button !== 0) return
+        const targetEl = e.target as HTMLElement
+        if (targetEl.closest('button, input, textarea, select, a')) return
+        e.preventDefault()
+        onStartPointerDrag(index, e.clientY)
+      }}
     >
       <div className="card-top-meta">
         <div className="card-meta-start">
+          {isManual && (
+            <>
+              <button
+                type="button"
+                className="drag-handle-btn"
+                title={t.dragHandleTitle}
+                aria-label={t.dragHandleTitle}
+                onPointerDown={(e) => {
+                  if (!onStartPointerDrag) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onStartPointerDrag(index, e.clientY)
+                }}
+              >
+                <GripVertical size={15} />
+              </button>
+
+              {totalItems > 1 && onNudgeManual && (
+                <span className="manual-nudge-group">
+                  <button
+                    type="button"
+                    className="nudge-btn"
+                    disabled={index === 0}
+                    title={t.moveUpTitle}
+                    onClick={() => onNudgeManual(index, index - 1)}
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="nudge-btn"
+                    disabled={index === totalItems - 1}
+                    title={t.moveDownTitle}
+                    onClick={() => onNudgeManual(index, index + 1)}
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                </span>
+              )}
+            </>
+          )}
+
           <span className={`rank-tag ${isHead ? 'head' : ''}`}>
             {isHead ? t.headBadge : `#${rank}`}
           </span>

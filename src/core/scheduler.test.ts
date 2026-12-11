@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyItemUpdate,
+  computeManualReorderMutations,
   createQueueItem,
   scheduleItems,
   UNTRACKED_FILTER_KEY,
@@ -21,7 +22,7 @@ describe('My-Q Core OR & Data-Structure Scheduler', () => {
     const [scheduled] = scheduleItems([rawIdea], { mode: 'atc', nowMs: NOW })
     expect(scheduled.metrics.effectiveWeight).toBe(1)
     expect(scheduled.metrics.effectiveEffortHours).toBe(1)
-    expect(scheduled.metrics.score).toBeCloseTo(1.0, 5)
+    expect(scheduled.metrics.score).toBeCloseTo(0.8, 5)
     expect(scheduled.metrics.hasExplicitParams).toBe(false)
   })
 
@@ -256,5 +257,71 @@ describe('My-Q Core OR & Data-Structure Scheduler', () => {
     expect(
       scheduleItems([multi], { mode: 'stack', trackFilter: 'غير موجود' }),
     ).toHaveLength(0)
+  })
+
+  it('places negative-slack w=5 graduation project decisively at #1 ahead of non-deadline quick micro-tasks in ATC', () => {
+    const quickMicro1 = createQueueItem(
+      { title: '6m micro task', importance: 5, effortHours: 0.1 },
+      NOW,
+      'micro-1',
+    )
+    const quickWin2 = createQueueItem(
+      { title: '15m quick win', importance: 5, effortHours: 0.25 },
+      NOW,
+      'quick-2',
+    )
+    const graduationProject = createQueueItem(
+      {
+        title: 'الشغل على فكرة مشروع التخرج',
+        importance: 5,
+        effortHours: 2,
+        deadline: NOW + 1.5 * HOUR, // slack = -0.5h (already behind schedule!)
+      },
+      NOW - 2 * HOUR,
+      'gp',
+    )
+
+    const ranked = scheduleItems(
+      [quickMicro1, quickWin2, graduationProject],
+      { mode: 'atc', nowMs: NOW },
+    )
+
+    expect(ranked[0].item.id).toBe('gp')
+    expect(ranked[0].metrics.score).toBeGreaterThan(
+      ranked[1].metrics.score * 3,
+    )
+  })
+
+  it('reorders items cleanly in Manual Drag-and-Drop mode using fractional midpoint indexing', () => {
+    const a = createQueueItem({ title: 'A' }, NOW - 1000, 'a')
+    const b = createQueueItem({ title: 'B' }, NOW - 2000, 'b')
+    const c = createQueueItem({ title: 'C' }, NOW - 3000, 'c')
+
+    const initial = scheduleItems([a, b, c], { mode: 'manual' }).map(
+      (s) => s.item,
+    )
+    expect(initial.map((i) => i.id)).toEqual(['a', 'b', 'c'])
+
+    // Drag C (index 2) to #1 (index 0) -> ['c', 'a', 'b']
+    const mutations1 = computeManualReorderMutations(initial, 2, 0, NOW)
+    const pool1 = [a, b, c].map(
+      (it) => mutations1.find((m) => m.id === it.id) ?? it,
+    )
+    const afterDrag1 = scheduleItems(pool1, { mode: 'manual' }).map(
+      (s) => s.item,
+    )
+    expect(afterDrag1.map((i) => i.id)).toEqual(['c', 'a', 'b'])
+
+    // Subsequent drag: move B (index 2) between C and A (index 1) -> O(1) single-item mutation!
+    const mutations2 = computeManualReorderMutations(afterDrag1, 2, 1, NOW + 50)
+    expect(mutations2).toHaveLength(1)
+    expect(mutations2[0].id).toBe('b')
+
+    const pool2 = pool1.map(
+      (it) => mutations2.find((m) => m.id === it.id) ?? it,
+    )
+    expect(
+      scheduleItems(pool2, { mode: 'manual' }).map((s) => s.item.id),
+    ).toEqual(['c', 'b', 'a'])
   })
 })

@@ -29,33 +29,35 @@ export const MODES_DOCUMENTATION: Record<SchedulingMode, ModeDocumentation> = {
   atc: {
     id: 'atc',
     code: 'ATC',
-    acronymExpansion: 'Apparent Tardiness Cost (Modified Monotonic)',
-    formula: 'I_i(t) = (w_i / p_i) · [1 + γ · U_i(t)]',
+    acronymExpansion: 'Apparent Tardiness Cost (Two-Scale Critical-Slack OR)',
+    formula: 'I_i(t) = [w_i / (p_i + 0.25)] · M_i(s_i) + C_i(s_i)',
     en: {
       name: 'Balanced OR (ATC)',
       shortLabel: 'Balanced · ATC',
-      tagline: 'Blends value density (w/p) with exponential deadline urgency.',
+      tagline:
+        'Blends setup-smoothed value density with steep critical-slack deadline escalation.',
       howItWorks:
-        'Starts from Smith’s value-per-hour ratio (w_i / p_i) and multiplies it by an urgency surge U_i(t) derived from remaining slack (d_i - t - p_i). When a deadline is weeks away, it behaves like WSPT; as slack shrinks toward zero, urgency surges exponentially.',
+        'Combines a 15-minute setup-smoothed value rate w_i / (p_i + 0.25) with a two-stage exponential urgency multiplier M_i(s_i) and a direct importance-weighted critical-slack escalation C_i(s_i). When deadlines are far away, high-leverage quick tasks rise naturally; as slack s_i = (d_i - t) - p_i enters the critical hours or turns negative, deadline urgency dominates so endangered projects never sit behind casual quick wins.',
       bestFor:
-        'Your everyday default driver—mixing open-ended ideas, ongoing projects, assignments, and exams in one unified pool.',
+        'Your everyday default driver—mixing open-ended ideas, multi-hour projects, assignments, and exams in one unified pool.',
       tradeOff:
-        'Relies on reasonable effort estimates (p_i) to warn you early about large projects or exams.',
+        'Benefits from rough effort estimates (p_i) so multi-hour tasks escalate early enough before their deadline.',
       defaultsBehavior:
-        'Unparameterized ideas default to w=1, p=1h, U=0 (score 1.00), resting calmly in the safe tail without starving urgent work.',
+        'Unparameterized ideas default to w=1, p=1h, no deadline (score 0.80), resting calmly in the safe tail.',
     },
     ar: {
       name: 'الوضع المتوازن الذكي (ATC)',
       shortLabel: 'متوازن · ATC',
-      tagline: 'يدمج كثافة القيمة مقابل المجهود مع قفزة استعجال أسّية عند اقتراب المواعيد.',
+      tagline:
+        'يدمج كثافة القيمة مع تصعيد حاسم للمهام الحرجة أو ذات وقت السماح السالب.',
       howItWorks:
-        'يبدأ بنسبة الأهمية إلى المجهود (w_i / p_i) ويضربها في معامل استعجال زمني U_i(t) محسوب من وقت السماح المتبقي (d_i - t - p_i). حين يكون الموعد بعيداً يتصرف كقاعدة WSPT، وكلما اقترب وقت السماح من الصفر تقفز الأولوية أسّياً للقمة قبل فوات أوان التنفيذ.',
+        'يجمع بين معدل القيمة الممهّد بزمن التهيئة الذهنية w_i / (p_i + 0.25) (حتى لا تطغى المهام الصغيرة غير الموقوتة على المشاريع الكبرى) وبين مضاعف استعجال أسّي مزدوج M_i(s_i) وحدّ تصعيد مباشر C_i(s_i) يعتمد على الأهمية وقرب نفاد وقت السماح s_i = (d_i - t) - p_i. بذلك تتصدر المهام الحرجة أو المتأخرة في السماح فوراً ولا تتأخر أبداً خلف المهام السريعة المفتوحة.',
       bestFor:
-        'الوضع اليومي الافتراضي لخلط الأفكار المفتوحة مع المشاريع والأسايمنتات والامتحانات في مخزن واحد.',
+        'الوضع اليومي الافتراضي لخلط الأفكار المفتوحة مع المشاريع الكبرى والأسايمنتات والامتحانات في مخزن واحد.',
       tradeOff:
-        'يستفيد من تقدير المجهود (p_i) لينبهك للامتحانات والمشاريع الكبيرة مبكراً.',
+        'يستفيد من تقدير تقريبي للمجهود (p_i) لينبهك للمشاريع والامتحانات الكبيرة قبل نفاد وقت السماح.',
       defaultsBehavior:
-        'الأفكار السريعة بدون بارامترز تأخذ تلقائياً w=1 و p=1h و U=0 (الدرجة 1.00) فتستقر بهدوء في الذيل الآمن.',
+        'الأفكار السريعة بدون بارامترز تأخذ تلقائياً w=1 و p=1h بدون موعد (الدرجة 0.80) فتستقر بهدوء في الذيل الآمن.',
     },
   },
   stack: {
@@ -184,6 +186,38 @@ export const MODES_DOCUMENTATION: Record<SchedulingMode, ModeDocumentation> = {
         'يؤجل المشاريع الطويلة ذات المجهود الكبير (p_i كبير) ولا يرفع الطوارئ بناءً على الموعد النهائي وحده.',
       defaultsBehavior:
         'العنصر بدون بارامترز يأخذ 1/1 = 1.00، بينما مهمة سريعة ومهمة (مثلاً w=5 و p=0.25h ← 20.0) تقفز فوراً للقمة.',
+    },
+  },
+  manual: {
+    id: 'manual',
+    code: 'MANUAL',
+    acronymExpansion: 'User-Defined Explicit Permutation (Drag & Drop)',
+    formula: 'Rank by manual_order ASC',
+    en: {
+      name: 'Manual Order (Drag & Drop)',
+      shortLabel: 'Manual · Drag',
+      tagline: 'Arrange your execution sequence freely by dragging cards.',
+      howItWorks:
+        'Lets you grab any card by its drag handle (or use quick move arrows) to place tasks in your exact custom sequence. Your custom order is saved to the cloud and preserved even when you switch to OR modes and come back later.',
+      bestFor:
+        'Planning a fixed daily agenda where human intuition, mood, or external commitments dictate an exact sequence.',
+      tradeOff:
+        'Requires manual maintenance—newly urgent deadlines will not automatically jump ahead unless you reorder or switch to ATC/MST.',
+      defaultsBehavior:
+        'Newly pushed items appear at the top until you drag them into a custom slot.',
+    },
+    ar: {
+      name: 'الترتيب اليدوي الحر (Drag & Drop)',
+      shortLabel: 'يدوي · سحب',
+      tagline: 'رتّب مهامك بنفسك بحرية كاملة عن طريق السحب والإفلات.',
+      howItWorks:
+        'يتيح لك إمساك أي بطاقة من مقبض السحب (أو أسهم التحريك السريع) لوضعها في المركز الذي تريده بالضبط. يُحفظ ترتيبك اليدوي سحابياً ويبقى محفوظاً حتى لو انتقلت لأوضاع الـ OR ثم عدت للوضع اليدوي لاحقاً.',
+      bestFor:
+        'تخطيط خطة يوم محدد بترتيب شخصي خاص حين تريد التحكم الكامل بعيداً عن المعادلات.',
+      tradeOff:
+        'يحتاج ترتيباً يدوياً؛ فالمواعيد الطارئة لن تقفز تلقائياً للقمة إلا إذا حركتها أو بدّلت إلى ATC أو MST.',
+      defaultsBehavior:
+        'العناصر الجديدة تظهر في أعلى القائمة اليدوية حتى تسحبها للمكان المناسب.',
     },
   },
 }

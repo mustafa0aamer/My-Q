@@ -56,6 +56,11 @@ function normalizeStoredItem(raw: QueueItem): QueueItem {
       typeof raw.deadline === 'number' && Number.isFinite(raw.deadline)
         ? raw.deadline
         : null,
+    manualOrder:
+      typeof (raw as { manualOrder?: unknown }).manualOrder === 'number' &&
+      Number.isFinite((raw as { manualOrder: number }).manualOrder)
+        ? (raw as { manualOrder: number }).manualOrder
+        : null,
     status: raw.status as ItemStatus,
     createdAt: raw.createdAt,
     updatedAt:

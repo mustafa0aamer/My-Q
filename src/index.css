@@ -1510,3 +1510,77 @@ textarea.text-control {
   background: var(--accent-primary);
   color: #ffffff;
 }
+
+/* ==========================================================================
+   Manual Drag-and-Drop Mode Styles
+   ========================================================================== */
+
+.drag-handle-btn {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 0.16rem 0.28rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.drag-handle-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.drag-handle-btn:active {
+  cursor: grabbing;
+}
+
+.manual-nudge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nudge-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  border-radius: 5px;
+  padding: 0.14rem 0.24rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nudge-btn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.nudge-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.queue-card.is-dragging {
+  position: relative;
+  z-index: 30;
+  opacity: 0.94;
+  box-shadow: var(--shadow-md);
+  border-color: var(--accent-primary);
+  pointer-events: none;
+  transition: none;
+}
+
+.queue-card.drop-above {
+  box-shadow: 0 -3px 0 0 var(--accent-primary), var(--shadow-xs);
+}
+
+.queue-card.drop-below {
+  box-shadow: 0 3px 0 0 var(--accent-primary), var(--shadow-xs);
+}

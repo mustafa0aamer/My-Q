@@ -150,6 +150,9 @@ export const TRANSLATIONS = {
     pomoPhaseBreak: 'وقت البريك',
     pomoLoopBadge: 'لوب تلقائي',
     pomoWorkedPrefix: 'عمل:',
+    dragHandleTitle: 'اسحب لإعادة ترتيب المهمة يدوياً',
+    moveUpTitle: 'تحريك لأعلى',
+    moveDownTitle: 'تحريك لأسفل',
   },
 
   en: {
@@ -301,6 +304,9 @@ export const TRANSLATIONS = {
     pomoPhaseBreak: 'Break Time',
     pomoLoopBadge: 'Auto-Loop',
     pomoWorkedPrefix: 'Worked:',
+    dragHandleTitle: 'Drag to reorder manually',
+    moveUpTitle: 'Move up',
+    moveDownTitle: 'Move down',
   },
 } as const
 

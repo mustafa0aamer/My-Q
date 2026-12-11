@@ -13,7 +13,7 @@ import {
 import { ArchiveView } from './components/ArchiveView'
 import { ModesGuideModal } from './components/ModesGuideModal'
 import { PomodoroBar } from './components/PomodoroBar'
-import { QueueCard } from './components/QueueCard'
+import { QueueCard, type DropIndicatorPosition } from './components/QueueCard'
 import { QuickPushBar } from './components/QuickPushBar'
 import { SettingsModal } from './components/SettingsModal'
 import { SyncBackupModal } from './components/SyncBackupModal'
@@ -32,8 +32,10 @@ import {
 } from './core/pomodoro'
 import {
   applyItemUpdate,
+  computeManualReorderMutations,
   createQueueItem,
   extractDistinctTracks,
+  MANUAL_ORDER_STEP,
   scheduleItems,
   UNTRACKED_FILTER_KEY,
 } from './core/scheduler'
@@ -108,6 +110,12 @@ export function App() {
   const [syncModalOpen, setSyncModalOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [dragState, setDragState] = useState<{
+    fromIndex: number
+    startY: number
+    currentY: number
+    hoverIndex: number
+  } | null>(null)
 
   const [localItems, setLocalItems] = useState<QueueItem[]>(() =>
     loadLocalItems(),
@@ -120,18 +128,21 @@ export function App() {
   const uiDir: TextDir = lang === 'ar' ? 'rtl' : 'ltr'
   const items = user ? cloudItems : localItems
 
-  // Mutable refs for race-free 1-second timer ticks
+  // Mutable refs for race-free 1-second timer ticks & pointer drag
   const itemsRef = useRef<QueueItem[]>(items)
   const userRef = useRef<User | null>(user)
   const settingsRef = useRef<AppSettings>(settings)
   const timerRef = useRef<ActivePomodoroState | null>(activeTimer)
+  const streamRef = useRef<HTMLDivElement | null>(null)
+  const dragStateRef = useRef(dragState)
 
   useEffect(() => {
     itemsRef.current = items
     userRef.current = user
     settingsRef.current = settings
     timerRef.current = activeTimer
-  }, [items, user, settings, activeTimer])
+    dragStateRef.current = dragState
+  }, [items, user, settings, activeTimer, dragState])
 
   // Sync document attributes (lang, dir, data-theme)
   useEffect(() => {
@@ -368,7 +379,29 @@ export function App() {
   }
 
   const handlePush = (input: CreateItemInput) => {
-    const created = createQueueItem(input, Date.now())
+    let minManualOrder: number | null = null
+    for (const it of items) {
+      if (
+        it.status === 'active' &&
+        it.manualOrder !== null &&
+        it.manualOrder !== undefined
+      ) {
+        if (minManualOrder === null || it.manualOrder < minManualOrder) {
+          minManualOrder = it.manualOrder
+        }
+      }
+    }
+
+    const created = createQueueItem(
+      {
+        ...input,
+        manualOrder:
+          minManualOrder !== null
+            ? minManualOrder - MANUAL_ORDER_STEP
+            : null,
+      },
+      Date.now(),
+    )
     setNowMs(Date.now())
     persistMutation(created, (prev) => [created, ...prev])
   }
@@ -492,6 +525,132 @@ export function App() {
       }),
     [items, mode, nowMs, trackFilter, searchQuery],
   )
+
+  const scheduledRef = useRef(scheduled)
+  useEffect(() => {
+    scheduledRef.current = scheduled
+  }, [scheduled])
+
+  const handleReorderManual = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const visibleItems = scheduledRef.current.map((s) => s.item)
+      const mutations = computeManualReorderMutations(
+        visibleItems,
+        fromIndex,
+        toIndex,
+        Date.now(),
+      )
+      if (mutations.length === 0) return
+
+      const mutationMap = new Map(mutations.map((m) => [m.id, m]))
+      const applyAll = (prev: QueueItem[]) =>
+        prev.map((it) => mutationMap.get(it.id) ?? it)
+
+      const currentUser = userRef.current
+      if (currentUser) {
+        setCloudItems(applyAll)
+        if (mutations.length === 1) {
+          void upsertCloudItem(currentUser.uid, mutations[0])
+        } else {
+          void batchUpsertCloudItems(currentUser.uid, mutations)
+        }
+      } else {
+        setLocalItems((prev) => {
+          const next = applyAll(prev)
+          saveLocalItems(next)
+          return next
+        })
+      }
+    },
+    [],
+  )
+
+  const handleStartPointerDrag = useCallback(
+    (index: number, clientY: number) => {
+      setDragState({
+        fromIndex: index,
+        startY: clientY,
+        currentY: clientY,
+        hoverIndex: index,
+      })
+    },
+    [],
+  )
+
+  const isDraggingActive = dragState !== null
+
+  useEffect(() => {
+    if (!isDraggingActive) return
+
+    const onPointerMove = (e: PointerEvent) => {
+      const cur = dragStateRef.current
+      if (!cur) return
+
+      if (e.clientY < 64) {
+        window.scrollBy(0, -10)
+      } else if (e.clientY > window.innerHeight - 64) {
+        window.scrollBy(0, 10)
+      }
+
+      let nextHover = cur.fromIndex
+      const container = streamRef.current
+      if (container) {
+        const cards = Array.from(
+          container.querySelectorAll<HTMLElement>('[data-queue-index]'),
+        )
+        if (e.clientY >= cur.startY) {
+          for (const el of cards) {
+            const idx = Number(el.dataset.queueIndex)
+            if (idx > cur.fromIndex) {
+              const rect = el.getBoundingClientRect()
+              if (e.clientY > rect.top + rect.height * 0.42) {
+                nextHover = idx
+              }
+            }
+          }
+        } else {
+          for (let i = cards.length - 1; i >= 0; i--) {
+            const el = cards[i]
+            const idx = Number(el.dataset.queueIndex)
+            if (idx < cur.fromIndex) {
+              const rect = el.getBoundingClientRect()
+              if (e.clientY < rect.bottom - rect.height * 0.42) {
+                nextHover = idx
+              }
+            }
+          }
+        }
+      }
+
+      setDragState((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentY: e.clientY,
+              hoverIndex: nextHover,
+            }
+          : null,
+      )
+    }
+
+    const onPointerEnd = () => {
+      const cur = dragStateRef.current
+      setDragState(null)
+      if (cur && cur.fromIndex !== cur.hoverIndex) {
+        handleReorderManual(cur.fromIndex, cur.hoverIndex)
+      }
+    }
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerEnd)
+    window.addEventListener('pointercancel', onPointerEnd)
+
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerEnd)
+      window.removeEventListener('pointercancel', onPointerEnd)
+    }
+  }, [isDraggingActive, handleReorderManual])
 
   const currentModeDoc = MODES_DOCUMENTATION[mode][lang]
 
@@ -758,8 +917,8 @@ export function App() {
                 )}
               </div>
             ) : (
-              <div className="queue-stream">
-                {scheduled.map((entry) => {
+              <div ref={streamRef} className="queue-stream">
+                {scheduled.map((entry, idx) => {
                   const isCardTimed = activeTimer?.itemId === entry.item.id
                   const liveFocused =
                     (entry.item.focusedSeconds || 0) +
@@ -767,10 +926,23 @@ export function App() {
                       ? Math.floor(activeTimer.unflushedFocusSec)
                       : 0)
 
+                  const isCardDragging = dragState?.fromIndex === idx
+                  let dropIndicator: DropIndicatorPosition = null
+                  if (
+                    dragState &&
+                    dragState.hoverIndex === idx &&
+                    dragState.fromIndex !== idx
+                  ) {
+                    dropIndicator =
+                      dragState.fromIndex < idx ? 'below' : 'above'
+                  }
+
                   return (
                     <QueueCard
                       key={entry.item.id}
                       scheduled={entry}
+                      index={idx}
+                      totalItems={scheduled.length}
                       mode={mode}
                       t={t}
                       lang={lang}
@@ -782,6 +954,15 @@ export function App() {
                         isCardTimed && activeTimer?.isRunning,
                       )}
                       liveFocusedSeconds={liveFocused}
+                      isDragging={isCardDragging}
+                      dragOffsetY={
+                        isCardDragging && dragState
+                          ? dragState.currentY - dragState.startY
+                          : 0
+                      }
+                      dropIndicator={dropIndicator}
+                      onStartPointerDrag={handleStartPointerDrag}
+                      onNudgeManual={handleReorderManual}
                       onToggleTimer={handleToggleCardTimer}
                       onPop={(id) => handleResolve(id, 'completed')}
                       onDrop={(id) => handleResolve(id, 'dropped')}

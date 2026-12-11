@@ -2,7 +2,13 @@ export type ItemStatus = 'active' | 'completed' | 'dropped'
 
 export type ImportanceLevel = 1 | 2 | 3 | 4 | 5
 
-export type SchedulingMode = 'stack' | 'queue' | 'atc' | 'mst' | 'wspt'
+export type SchedulingMode =
+  | 'atc'
+  | 'stack'
+  | 'queue'
+  | 'mst'
+  | 'wspt'
+  | 'manual'
 
 export const SCHEDULING_MODES: readonly SchedulingMode[] = [
   'atc',
@@ -10,6 +16,7 @@ export const SCHEDULING_MODES: readonly SchedulingMode[] = [
   'queue',
   'mst',
   'wspt',
+  'manual',
 ] as const
 
 export interface QueueItem {
@@ -21,6 +28,7 @@ export interface QueueItem {
   importance: ImportanceLevel | null
   effortHours: number | null
   deadline: number | null
+  manualOrder: number | null
   status: ItemStatus
   createdAt: number
   updatedAt: number
@@ -37,6 +45,7 @@ export interface CreateItemInput {
   importance?: ImportanceLevel | null
   effortHours?: number | null
   deadline?: number | null
+  manualOrder?: number | null
 }
 
 export interface UpdateItemInput {
@@ -47,6 +56,7 @@ export interface UpdateItemInput {
   importance?: ImportanceLevel | null
   effortHours?: number | null
   deadline?: number | null
+  manualOrder?: number | null
 }
 
 export interface ItemSchedulingMetrics {
@@ -72,7 +82,4 @@ export interface ScheduleOptions {
   nowMs?: number
   trackFilter?: string | null
   searchQuery?: string
-  atcUrgencyGain?: number
-  atcLookaheadK?: number
-  atcMinHorizonHours?: number
 }
