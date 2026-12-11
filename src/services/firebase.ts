@@ -28,25 +28,41 @@ export interface FirebaseServices {
 
 let cachedServices: FirebaseServices | null = null
 
+function cleanEnvValue(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const stripped = raw.trim().replace(/^['"]+|['"]+$/g, '').trim()
+  return stripped.length > 0 ? stripped : undefined
+}
+
 function readEnvFirebaseConfig(): FirebaseOptions | null {
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined
-  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined
-  const appId = import.meta.env.VITE_FIREBASE_APP_ID as string | undefined
+  const apiKey = cleanEnvValue(
+    import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
+  )
+  const authDomain = cleanEnvValue(
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
+  )
+  const projectId = cleanEnvValue(
+    import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined,
+  )
+  const rawAppId = cleanEnvValue(
+    import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
+  )
 
   if (!apiKey || !projectId || !authDomain) {
     return null
   }
 
   return {
-    apiKey: apiKey.trim(),
-    authDomain: authDomain.trim(),
-    projectId: projectId.trim(),
-    storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined)?.trim(),
-    messagingSenderId: (
-      import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined
-    )?.trim(),
-    appId: appId?.trim(),
+    apiKey,
+    authDomain,
+    projectId,
+    storageBucket: cleanEnvValue(
+      import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined,
+    ),
+    messagingSenderId: cleanEnvValue(
+      import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
+    ),
+    appId: rawAppId && !rawAppId.startsWith('G-') ? rawAppId : undefined,
   }
 }
 

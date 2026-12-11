@@ -31,7 +31,7 @@ import {
   type UpdateItemInput,
 } from './core/types'
 import { TRANSLATIONS, type Language } from './i18n/translations'
-import { subscribeToAuthState } from './services/firebase'
+import { getFirebaseServices, subscribeToAuthState } from './services/firebase'
 import {
   batchUpsertCloudItems,
   buildSampleItems,
@@ -301,7 +301,13 @@ export function App() {
           >
             <span className={`sync-dot ${user ? 'online' : ''}`} />
             <Cloud size={15} />
-            <span>{user ? t.syncBtnConnected : t.syncBtnLocal}</span>
+            <span>
+              {user
+                ? t.syncBtnConnected
+                : getFirebaseServices()
+                  ? t.syncBtnReadySignIn
+                  : t.syncBtnLocal}
+            </span>
           </button>
 
           <button
